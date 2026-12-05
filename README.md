@@ -10,13 +10,15 @@ nl2cmd> show the 10 biggest files in /var/log
 ❯ find /var/log -type f -printf '%s %p\n' | sort -rn | head -n 10█
 ```
 
-The model gets about 7 in 10 benchmark tasks right (numbers below), so treat what it writes as
-a draft you check, not a command you can trust.
+The model sees the current directory's listing, so "my logs" or "the nl2cmd repo" resolve to
+real names. It gets about 7 in 10 benchmark tasks right and about half of the requests that
+don't name their path (numbers below), so treat what it writes as a draft you check, not a
+command you can trust.
 
 ## How it works
 
 ```
-zsh widget ──► nl2cmd ask ──► llama-server (planner GGUF) ──► draft
+zsh widget ──► nl2cmd ask ──► prompt: cwd + listing + request ──► llama-server (planner GGUF) ──► draft
    ▲               │                                            │
    │               └──── flag checker (man pages) ◄─────────────┘
    │                       invented option? retry with the reason, max 3 attempts
@@ -25,7 +27,8 @@ zsh widget ──► nl2cmd ask ──► llama-server (planner GGUF) ──► 
 
 | Part | What it is |
 |---|---|
-| Planner | Qwen2.5-Coder-0.5B-Instruct plus a LoRA from [shell-assist-bench](https://github.com/BogdanStamenovic/shell-assist-bench), merged and quantized to q8_0 (506 MiB). The prompt is the exact ChatML format it was trained with. Greedy decoding. |
+| Planner | Qwen2.5-Coder-0.5B-Instruct plus a LoRA from [shell-assist-bench](https://github.com/BogdanStamenovic/shell-assist-bench), merged and quantized to q8_0 (506 MiB). It runs with greedy decoding, on the exact ChatML prompt it was trained with. Current model: **v2** (release `model-v2`). |
+| Directory context | The prompt shows the cwd and a breadth-first listing: the top level, then up to 8 entries per subdirectory, 64 at most, hidden files left out. In bigger directories, entries whose path shares words with the request are kept first (at most 24). The listing is built in about 1 ms with `os.scandir`, and the second level stops after 50 ms on slow mounts. It never leaves the machine. |
 | Model server | `llama-server` from llama.cpp, using the prebuilt CPU build `b12556`, pinned by sha256. If that binary doesn't run on the machine, the installer builds the same tag from source. |
 | Flag checker | Parses the command with bashlex and checks every option against an inventory taken from **this machine's** man pages and `--help` (bench arm B). It catches invented options. It cannot catch real options used wrongly. |
 | Widget | A ZLE widget. It replaces the line buffer and leaves the cursor at the end. One undo restores the original line. |
@@ -58,18 +61,26 @@ from the page cache first (`posix_fadvise DONTNEED`).
 
 | Mode | Situation | p50 | Notes |
 |---|---|---|---|
-| idle | first hit, model files in page cache | 0.61 s | n=6; the server starts and loads the model |
-| idle | first hit, page cache cold | 0.73 s | n=5 |
-| idle | later hits | 0.28 s | n=18, p90 0.43 s |
-| resident | any hit | 0.28 s | n=18, p90 0.43 s |
-| fresh | page cache warm | 0.69 s | n=12 |
-| fresh | page cache cold | 0.81 s | n=6 |
+Model v2, run from `~/data/nl2cmd` (9 entries):
 
-The slowest single request is about 1.3 s in every mode: that is a request where all 3 drafts
-failed the flag check. Of the 0.28 s, about 65 ms is the Python client: interpreter start, imports,
-and bashlex with its parse tables cached on disk (without the cache it is 125 ms). In the widget
-itself, `NL2CMD_TIMING=1` shows the time next to the result. In a 4-vCPU KVM guest on the same host the
-idle numbers were 0.73 s for the first hit and 0.28 s after that.
+| Mode | Situation | p50 | Notes |
+|---|---|---|---|
+| idle | first hit, model files in page cache | 0.85 s | n=6; the server starts, loads the model, and the prompt is not cached yet |
+| idle | first hit, page cache cold | 0.99 s | n=5 |
+| idle | later hits | 0.31 s | n=18, p90 0.46 s |
+| resident | any hit | 0.31 s | n=18, p90 0.53 s |
+| fresh | page cache warm | 0.90 s | n=12 |
+| fresh | page cache cold | 0.96 s | n=6 |
+| idle | later hits, from `~/data` (500+ entries) | 0.59 s | n=18, p90 1.10 s; the listing depends on the request, so llama-server's prompt cache can't help |
+
+v1, which had no listing (about 70 prompt tokens against about 320 for v2), measured 0.28 s for
+later hits, 0.61 s for an idle first hit, and 0.69 s for fresh. The directory context therefore
+costs about 0.03 s in a small directory and about 0.3 s in a large one.
+
+The slowest single request is 1.0–1.6 s: that is a request where all 3 drafts failed the flag
+check. About 65 ms of every request is the Python client: interpreter start, imports, and bashlex
+with its parse tables cached on disk (without the cache it is 125 ms). In the widget itself,
+`NL2CMD_TIMING=1` shows the time next to the result.
 
 Shell startup with archserver's real `.zshrc`, `zsh -i` driven through a pty, n=40:
 **79.5 ms with nl2cmd vs 76.5 ms without** (p50). The hook, including the background warm-up,
@@ -86,7 +97,7 @@ This runs `./lifecycle.sh setup`. It:
 1. creates a venv (uv if present, otherwise `python3 -m venv`; needs Python ≥ 3.11) and installs bashlex;
 2. creates `~/.config/nl2cmd/config.toml` if it is missing (an existing one is never overwritten);
 3. downloads llama.cpp `b12556` (23 MB) into `~/.local/share/nl2cmd/runtime` and checks its sha256;
-4. downloads the model (506 MiB) from this repo's release `model-v1` into `model_dir` and checks its sha256. It refuses to start if `model_dir` lacks the space;
+4. downloads the model (506 MiB) from this repo's release `model-v2` into `model_dir` and checks its sha256. It refuses to start if `model_dir` lacks the space;
 5. builds the option inventory (man pages and `--help` of about 100 common tools) into `~/.cache/nl2cmd/inv`;
 6. writes the systemd `--user` units for the configured mode and enables `nl2cmd.socket` (idle);
 7. writes `~/.local/share/nl2cmd/nl2cmd.zsh` and adds **one** marked line to `~/.zshrc` that sources it. The original is backed up first to `~/.local/share/nl2cmd/zshrc.before-nl2cmd`.
@@ -172,9 +183,18 @@ is already bound, install prints what holds it, and the shell leaves that bindin
 
 ## Limitations
 
-- **About 70% correct on the bench, and lower in real use.** Results from shell-assist-bench, 125 held-out tasks: 71% (89/125, 95% CI 63–78%) with the flag checker, 69% without. On a renamed fixture, 58/99 matched tasks. 28 of the 36 failures are valid commands that do the wrong thing: `tar x` instead of `tar t`, `sed` without `-i`, a wrong `-A`/`-B`. The flag checker cannot see that class at all.
+- **About 70% correct on the bench, and lower in real use.** These are shell-assist-bench numbers, with the flag checker on:
+
+  | Held-out set | v1 (no listing) | v2 (listing in prompt) |
+  |---|---|---|
+  | 125 test tasks (requests name their paths) | 89 (71%) | 89 (71%) |
+  | 99 tasks on a renamed fixture | 58 | 71 |
+  | 30 tasks that don't name their path ("my logs") | 4 | 17 |
+
+  Each set is small (±8 points at n=125, ±18 at n=30). In v1, 28 of the 36 test failures were valid commands that do the wrong thing: `tar x` instead of `tar t`, `sed` without `-i`, a wrong `-A`/`-B`. The flag checker cannot see that class at all, and v2 still makes these mistakes.
 - **It never runs anything, and you shouldn't run what it writes without reading it.** For "find big files number 25" it once wrote `… | xargs -0 rm`.
-- **Every bench request named its path.** Requests like "my logs" or "the big file from yesterday" were never measured, and the model is not shown your current directory. Expect it to invent paths: "the 5 most recent commits in ~/data/nl2cmd" came back as `git -C ~/data nl2cmd log`.
+- **The listing helps, but the model still invents paths.** It only sees two levels of the cwd. When nothing in the listing matches, it can fall back on names from its training fixture: asked in `~/data/shell-assist-bench/data` for "the users spreadsheet", it wrote `data/users.csv`, which does not exist there. All training data came from one synthetic home directory, with renames and distractor entries mixed in. Paths outside the cwd (`/etc`, `~/.config`) work only when the request names them.
+- **It can loop.** On long, odd requests the 0.5B model sometimes repeats itself until it hits the 128-token cap. Anything longer than 250 characters gets a warning.
 - **Bash syntax, Arch flavour.** It was trained on bash commands for an Arch machine (`pacman`, GNU tools). zsh-only syntax, other distros' package managers and BSD userlands are out of its training data.
 - **The flag checker warns and never blocks.** Out of sample it had precision 0.55, recall 0.72, and falsely rejected about 2.5% of valid commands, so some warnings are wrong. It checks options only: not `sed` scripts, not positional arguments, not semantics. Tools without man pages are not checked.
 - **Unknown tools get only their man page.** A tool name that came from the model is never executed on the host. Its `--help` is read only inside bubblewrap (`--unshare-all`), and when bwrap is missing, from the man page alone. About 100 common tools get `--help` harvested directly at install.
