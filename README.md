@@ -208,7 +208,8 @@ is already bound, install prints what holds it, and the shell leaves that bindin
 
 | Path | What |
 |---|---|
-| `src/nl2cmd/prompts.py` | prompt format, copied verbatim from shell-assist-bench |
+| `src/nl2cmd/prompts.py` | prompt formats v1 and v2, copied verbatim from shell-assist-bench |
+| `src/nl2cmd/context.py` | the cwd listing for prompt v2, with request-aware selection in large directories |
 | `src/nl2cmd/flagcheck.py` | the bench's flag checker, with host-side harvesting, a per-tool cache and the bashlex table cache |
 | `src/nl2cmd/backend.py` | llama-server client, fresh-mode server, retry loop |
 | `src/nl2cmd/lifecycle.py` | setup/update/remove, units, `.zshrc` line |
