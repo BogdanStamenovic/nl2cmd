@@ -145,7 +145,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 print(f"nl2cmd: {r.stderr.strip()}", file=sys.stderr)
                 return 1
         elif args.cmd == "stop":
-            L._systemctl("stop", "nl2cmd-proxy.service", "nl2cmd-llama.service")
+            for u in ("nl2cmd-proxy.service", "nl2cmd-llama.service"):
+                L._systemctl("stop", u)
         elif args.cmd == "harvest":
             from . import flagcheck
 

@@ -265,8 +265,11 @@ def warm_unit(cfg: C.Config) -> str:
 
 
 def stop_units(log: Log) -> None:
-    _systemctl("disable", "--now", *UNITS)
-    _systemctl("stop", *UNITS)
+    # One unit per call: systemctl aborts a multi-unit stop/disable at the first unit it
+    # does not know, which left a resident server running after switching to fresh mode.
+    for u in UNITS:
+        _systemctl("disable", u)
+        _systemctl("stop", u)
 
 
 def install_units(cfg: C.Config, log: Log, start: bool = True) -> None:
