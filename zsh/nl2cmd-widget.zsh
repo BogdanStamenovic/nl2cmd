@@ -3,6 +3,7 @@
 # The widget only ever writes text into the line buffer; it never runs what the model wrote.
 
 autoload -Uz read-from-minibuffer
+zmodload -F zsh/datetime p:EPOCHREALTIME 2>/dev/null
 
 _nl2cmd_widget() {
   emulate -L zsh
@@ -25,7 +26,7 @@ _nl2cmd_widget() {
   trap ':' INT
   zle -M "nl2cmd: thinking... (Ctrl-C cancels)"
   zle -R
-  local out
+  local out t0=$EPOCHREALTIME
   out=$("$NL2CMD_PY" -m nl2cmd ask --zle -- "$request" </dev/null 2>/dev/null)
   rc=$?
   if (( rc >= 128 )) || [[ -z $out && $rc -ne 0 ]]; then
@@ -47,10 +48,12 @@ _nl2cmd_widget() {
   zle split-undo
   BUFFER=$cmd
   CURSOR=$#BUFFER
+  local took=
+  [[ -n $NL2CMD_TIMING ]] && took=" [$(( EPOCHREALTIME - t0 ))s]"
   if (( $#warns )); then
-    zle -M "nl2cmd warning (check before running): ${(j:; :)warns}"
+    zle -M "nl2cmd warning (check before running): ${(j:; :)warns}$took"
   else
-    zle -M ''
+    zle -M "${took# }"
   fi
 }
 zle -N nl2cmd _nl2cmd_widget
