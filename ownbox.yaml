@@ -1,0 +1,11 @@
+schema: 1
+name: nl2cmd
+description: zsh keybind (Ctrl-X Ctrl-G) that turns an English request into a shell command with a local fine-tuned 0.5B model; never runs it.
+homepage: https://github.com/BogdanStamenovic/nl2cmd
+tags: [zsh, shell, cli, llm, llama.cpp, autocomplete]
+install:
+  platforms: [linux]
+  setup: [./lifecycle.sh setup]
+  update: [./lifecycle.sh update]
+  remove: [./lifecycle.sh remove]
+command: .venv/bin/nl2cmd
