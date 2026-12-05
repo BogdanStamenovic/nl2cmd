@@ -221,6 +221,9 @@ def render_units(cfg: C.Config) -> dict[str, str]:
     wait = f"{python_bin()} -m nl2cmd wait-ready --port {cfg.backend_port} --timeout 120"
     llama = f"""[Unit]
 Description=nl2cmd model server (llama-server, {cfg.mode} mode)
+# Rapid stop/start (nl2cmd restart, idle unload followed by a keypress) must never lock the
+# unit out; a broken model is still contained by the socket's own trigger limit.
+StartLimitIntervalSec=0
 {"StopWhenUnneeded=yes" if cfg.mode == "idle" else ""}
 
 [Service]
@@ -250,6 +253,7 @@ Requires=nl2cmd-llama.service
 After=nl2cmd-llama.service
 Requires=nl2cmd.socket
 After=nl2cmd.socket
+StartLimitIntervalSec=0
 
 [Service]
 Sockets=nl2cmd.socket
@@ -261,7 +265,9 @@ ExecStart={px} --exit-idle-time={cfg.idle_minutes}min 127.0.0.1:{cfg.backend_por
 def warm_unit(cfg: C.Config) -> str:
     if not cfg.warm_on_shell_start:
         return ""
-    return {"idle": "nl2cmd-proxy.service", "resident": "nl2cmd-llama.service"}.get(cfg.mode, "")
+    # idle: naming the socket too re-arms it if it ever failed (trigger limit), so every new
+    # terminal heals a broken idle setup.
+    return {"idle": "nl2cmd.socket nl2cmd-proxy.service", "resident": "nl2cmd-llama.service"}.get(cfg.mode, "")
 
 
 def stop_units(log: Log) -> None:

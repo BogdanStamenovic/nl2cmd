@@ -72,7 +72,7 @@ def _ask(args: argparse.Namespace) -> int:
         if cfg.mode == "resident" and "not reachable" in msg:
             msg = "model server is not running (mode=resident); start it with: nl2cmd start"
         elif cfg.mode == "idle" and "not reachable" in msg:
-            msg = "model socket not listening (mode=idle); run: nl2cmd restart"
+            msg = "model socket not listening (mode=idle); run: nl2cmd start (or nl2cmd restart)"
         return _ask_out(args, None, [], msg)
     if args.verbose:
         print(f"attempts={ans.attempts} seconds={ans.seconds:.3f}", file=sys.stderr)
@@ -136,11 +136,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             print("\n".join(L.status_lines(C.load())))
         elif args.cmd == "start":
             cfg = C.load()
-            u = {"idle": "nl2cmd-proxy.service", "resident": "nl2cmd-llama.service"}.get(cfg.mode)
-            if not u:
+            units = {"idle": ["nl2cmd.socket", "nl2cmd-proxy.service"],
+                     "resident": ["nl2cmd-llama.service"]}.get(cfg.mode)
+            if not units:
                 log("fresh mode: nothing to start")
                 return 0
-            r = L._systemctl("start", u)
+            r = L._systemctl("start", *units)
             if r.returncode:
                 print(f"nl2cmd: {r.stderr.strip()}", file=sys.stderr)
                 return 1

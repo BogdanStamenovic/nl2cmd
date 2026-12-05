@@ -75,5 +75,5 @@ zle -N nl2cmd _nl2cmd_widget
 # Warm the model server when an interactive terminal opens. Fire and forget: the shell does
 # not wait, and scripts or `zsh -c` never trigger it.
 if [[ -n $NL2CMD_WARM_UNIT && -o interactive && -t 0 && -z $ZSH_EXECUTION_STRING ]]; then
-  { systemctl --user start --no-block -- $NL2CMD_WARM_UNIT >/dev/null 2>&1 } &!
+  { systemctl --user start --no-block -- ${=NL2CMD_WARM_UNIT} >/dev/null 2>&1 } &!
 fi
