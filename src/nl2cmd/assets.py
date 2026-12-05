@@ -27,10 +27,13 @@ LLAMA_CPP = {
     ),
 }
 
-# The planner: Qwen2.5-Coder-0.5B-Instruct + LoRA (shell-assist-bench), merged, q8_0 GGUF.
+# The planner. v2 (phase 2 of shell-assist-bench) was trained with the current directory and its
+# listing in the prompt (prompts.planner_prompt_v2): 89/125 on the bench test set (same as v1),
+# 71/99 on the renamed fixture (v1: 58), 17/30 on requests that don't name their path (v1: 4).
 MODEL = Asset(
-    "planner-v1-q8_0.gguf",
-    "https://github.com/BogdanStamenovic/nl2cmd/releases/download/model-v1/planner-v1-q8_0.gguf",
-    "6477dccc04284cbcdc5aef8624ac29ee2f38352feb09cda7953d96f6d6b720d6",
+    "planner-v2-q8_0.gguf",
+    "https://github.com/BogdanStamenovic/nl2cmd/releases/download/model-v2/planner-v2-q8_0.gguf",
+    "c863f9f94851f678369a2b16ab9a3fae71b775bd9bc3d882d6623404add9253a",
     531067872,
+    prompt=2,
 )
