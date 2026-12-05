@@ -11,6 +11,7 @@ class Asset:
     url: str
     sha256: str
     size: int
+    prompt: int = 1  # model assets: which prompt format it was trained on (prompts.py v1 / v2)
 
 
 # llama.cpp prebuilt CPU build for x86-64 Linux (glibc). Contains per-microarchitecture

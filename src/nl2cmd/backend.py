@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .config import Config, data_dir
-from .prompts import clean_command, planner_prompt
+from .prompts import clean_command, planner_prompt, planner_prompt_v2
 
 
 class ServerDown(Exception):
@@ -139,6 +139,18 @@ def plan(cfg: Config, request: str, port: int) -> Answer:
     """Arm B of shell-assist-bench: planner, flag check, retry with the checker's reason
     (max cfg.max_attempts); if every draft fails, return the one with fewest issues plus a warning."""
     t0 = time.perf_counter()
+    from .assets import MODEL
+
+    if MODEL.prompt >= 2:
+        from . import context
+
+        cwd = os.getcwd()
+        ents, shown = context.entries(cwd, request), context.display_cwd(cwd)
+
+        def pp(r: str, prev: str | None = None, reason: str | None = None) -> str:
+            return planner_prompt_v2(r, shown, ents, prev, reason)
+    else:
+        pp = planner_prompt
     prev = reason = None
     drafts: list[tuple[int, int, str, list[str]]] = []
     fc = None
@@ -150,7 +162,7 @@ def plan(cfg: Config, request: str, port: int) -> Answer:
     n = 0
     for attempt in range(max(1, cfg.max_attempts)):
         n += 1
-        d = clean_command(complete_retry_loading(port, planner_prompt(request, prev, reason)))
+        d = clean_command(complete_retry_loading(port, pp(request, prev, reason)))
         if not d:
             drafts.append((99, attempt, d, ["the model returned an empty command"]))
             prev, reason = d, "empty command"

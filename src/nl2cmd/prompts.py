@@ -53,3 +53,49 @@ def parse_checker(text: str) -> tuple[str, str]:
     if t.upper().startswith("FIX"):
         return "fix", clean_command(t.split(":", 1)[1] if ":" in t else t[3:])
     return "unparsed", ""
+
+
+# ------------------------------------------------------------------ v2: current directory in the prompt
+PLANNER_SYS_V2 = ("You are a shell assistant on Arch Linux. Turn the user's request into a single bash command line. "
+                  "You are shown the current directory and what is in it: when the request refers to something "
+                  "vaguely (\"my logs\", \"the backup\"), use the matching name from that listing, with a relative path. "
+                  "Reply with the command only: no explanation, no code fences.")
+LISTING_MAX = 64
+PER_DIR_MAX = 8
+
+
+def bfs_entries(tree: dict) -> list[str]:
+    """tree: {name: subtree-dict for a directory | None for a file}, hidden names already removed.
+    Returns the top level (directories end in '/'), then the second level as 'dir/name', each level
+    sorted, at most PER_DIR_MAX children per directory. The total cap is applied by format_listing,
+    so the top level always comes first."""
+    def tag(name, sub):
+        name = f"'{name}'" if " " in name else name
+        return name + "/" if isinstance(sub, dict) else name
+    top = sorted(tree)
+    out = [tag(n, tree[n]) for n in top]
+    for n in top:
+        if isinstance(tree[n], dict):
+            kids = sorted(tree[n])
+            out += [tag(f"{n}/{c}", tree[n][c]) for c in kids[:PER_DIR_MAX]]
+            if len(kids) > PER_DIR_MAX:
+                out.append(f"{n}/...(+{len(kids) - PER_DIR_MAX})")
+    return out
+
+
+def format_listing(entries: list[str], limit: int = LISTING_MAX) -> str:
+    more = len(entries) - limit
+    s = " ".join(entries[:limit])
+    return s + (f" ... (+{more} more)" if more > 0 else "")
+
+
+def planner_user_v2(request: str, cwd: str, entries: list[str], prev: str | None = None,
+                    reason: str | None = None) -> str:
+    ctx = f"Current directory: {cwd}\nContents: {format_listing(entries) or '(empty)'}\n\nRequest: {request}"
+    if prev is None:
+        return ctx
+    return f"{ctx}\n\nYour previous command was:\n{prev}\nIt was rejected: {reason}\nWrite a corrected command."
+
+
+def planner_prompt_v2(request, cwd, entries, prev=None, reason=None) -> str:
+    return chatml(PLANNER_SYS_V2, planner_user_v2(request, cwd, entries, prev, reason))
