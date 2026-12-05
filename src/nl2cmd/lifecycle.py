@@ -366,6 +366,10 @@ def remove_zshrc(log: Log) -> None:
     if ZSHRC_MARK not in text:
         return
     keep = [ln for ln in text.splitlines() if ZSHRC_MARK not in ln]
+    if not any(ln.strip() for ln in keep) and not (C.data_dir() / "zshrc.before-nl2cmd").exists():
+        rc.unlink()  # nl2cmd created this file; leave no empty .zshrc behind
+        log(f"{rc}: removed (nl2cmd had created it)")
+        return
     _atomic_write(rc, "\n".join(keep) + ("\n" if keep else ""))
     log(f"{rc}: removed the nl2cmd line")
 
