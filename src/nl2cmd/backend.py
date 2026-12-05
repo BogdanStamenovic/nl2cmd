@@ -168,7 +168,7 @@ def plan(cfg: Config, request: str, port: int) -> Answer:
             prev, reason = d, "empty command"
             continue
         if fc is None:
-            return Answer(d, [], n, time.perf_counter() - t0)
+            return Answer(d, _long_warning(d), n, time.perf_counter() - t0)
         try:
             rep = fc.check(d)
             issues = [i.msg for i in rep.issues]
@@ -177,11 +177,18 @@ def plan(cfg: Config, request: str, port: int) -> Answer:
             drafts.append((0, attempt, d, [f"flag check crashed: {e}"]))
             return Answer(d, [], n, time.perf_counter() - t0)
         if not issues:
-            return Answer(d, [], n, time.perf_counter() - t0)
+            return Answer(d, _long_warning(d), n, time.perf_counter() - t0)
         drafts.append((len(issues), attempt, d, issues))
         prev, reason = d, issues[0]
     best = sorted(drafts, key=lambda x: (x[0], x[1]))[0]
     return Answer(best[2], best[3], n, time.perf_counter() - t0)
+
+
+LONG = 250  # characters; a 0.5B model that starts repeating itself runs into n_predict
+
+
+def _long_warning(cmd: str) -> list[str]:
+    return [f"unusually long ({len(cmd)} chars): the model may have looped"] if len(cmd) > LONG else []
 
 
 def ask(cfg: Config, request: str) -> Answer:
