@@ -49,7 +49,7 @@ _nl2cmd_widget() {
   BUFFER=$cmd
   CURSOR=$#BUFFER
   local took=
-  [[ -n $NL2CMD_TIMING ]] && took=" [$(( EPOCHREALTIME - t0 ))s]"
+  [[ -n $NL2CMD_TIMING ]] && took=" [$(printf %.2f $(( EPOCHREALTIME - t0 ))) s]"
   if (( $#warns )); then
     zle -M "nl2cmd warning (check before running): ${(j:; :)warns}$took"
   else
