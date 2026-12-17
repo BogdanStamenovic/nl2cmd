@@ -9,3 +9,8 @@ install:
   update: [./lifecycle.sh update]
   remove: [./lifecycle.sh remove]
 command: .venv/bin/nl2cmd
+
+dependencies:
+  - cmake
+  - python
+  - uv
